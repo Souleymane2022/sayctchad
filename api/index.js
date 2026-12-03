@@ -67787,7 +67787,84 @@ function registerAwsSpaceRoutes(app2) {
           "pinned" boolean NOT NULL DEFAULT false,
           "author" text,
           "created_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_modules" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "module_key" text NOT NULL UNIQUE,
+          "title" text NOT NULL,
+          "sort_order" integer NOT NULL DEFAULT 0,
+          "objectives" text,
+          "summary" text,
+          "notes_fr" text,
+          "official_links" text,
+          "progress" integer NOT NULL DEFAULT 0,
+          "updated_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_files" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "module_key" text,
+          "week_number" integer,
+          "title" text NOT NULL,
+          "category" text NOT NULL DEFAULT 'support',
+          "file_name" text,
+          "file_data" text,
+          "link_url" text,
+          "uploaded_by" text,
+          "created_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_questions" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "module_key" text,
+          "author_id" varchar,
+          "author_display" text,
+          "anonymous" boolean NOT NULL DEFAULT false,
+          "question" text NOT NULL,
+          "status" text NOT NULL DEFAULT 'en_attente',
+          "pinned_faq" boolean NOT NULL DEFAULT false,
+          "hidden" boolean NOT NULL DEFAULT false,
+          "created_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_answers" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "question_id" varchar NOT NULL,
+          "author_display" text,
+          "author_role" text,
+          "body" text NOT NULL,
+          "created_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_faq" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "question" text NOT NULL,
+          "answer" text NOT NULL,
+          "sort_order" integer NOT NULL DEFAULT 0,
+          "created_at" timestamptz DEFAULT now()
         )`).then(async () => {
+        const m2 = await sql2`SELECT count(*)::int AS n FROM "aws_space_modules"`;
+        if (m2[0]?.n === 0) {
+          const blocs = [
+            ["fondamentaux", "Fondamentaux informatiques", 1, "Comprendre les bases de Linux, des r\xE9seaux, de la s\xE9curit\xE9 et des bases de donn\xE9es.", "Linux et ligne de commande, notions de r\xE9seaux (IP, DNS), principes de s\xE9curit\xE9, introduction aux bases de donn\xE9es."],
+            ["programmation", "Programmation (Python et Bash)", 2, "\xC9crire des scripts simples en Python et en Bash pour automatiser des t\xE2ches.", "Variables, conditions, boucles, fonctions, lecture et \xE9criture de fichiers, scripts d'automatisation."],
+            ["cloud-aws", "Cloud AWS", 3, "Ma\xEEtriser les services AWS essentiels : calcul, stockage, r\xE9seau, s\xE9curit\xE9 et architecture.", "Infrastructure mondiale AWS, EC2, S3, VPC, IAM, bonnes pratiques d'architecture et de s\xE9curit\xE9."],
+            ["certification", "Pr\xE9paration \xE0 la certification Cloud Practitioner", 4, "Se pr\xE9parer \xE0 l'examen AWS Certified Cloud Practitioner.", "R\xE9visions cibl\xE9es, examens blancs, m\xE9thode de l'examen, gestion du temps et du stress."],
+            ["employabilite", "Employabilit\xE9", 5, "Pr\xE9parer son entr\xE9e dans le monde professionnel du cloud.", "CV et profil LinkedIn, entretiens d'embauche, travail en \xE9quipe, communication professionnelle."]
+          ];
+          for (const [key, title, order, obj, summary] of blocs) {
+            await sql2`INSERT INTO "aws_space_modules" ("module_key", "title", "sort_order", "objectives", "summary")
+                VALUES (${key}, ${title}, ${order}, ${obj}, ${summary}) ON CONFLICT DO NOTHING`;
+          }
+        }
+        const f = await sql2`SELECT count(*)::int AS n FROM "aws_space_faq"`;
+        if (f[0]?.n === 0) {
+          const faqs = [
+            ["Comment acc\xE9der \xE0 la plateforme officielle AWS re/Start (Canvas) ?", "Vous avez re\xE7u une invitation par email de la plateforme Canvas. Si ce n'est pas le cas, signalez-le au formateur ou \xE0 l'\xE9quipe SAYC, qui fera le n\xE9cessaire avec AWS."],
+            ["Quels sont les horaires des s\xE9ances ?", "Du lundi au vendredi, de 9h00 \xE0 15h00 (heure de N'Djamena). Les changements ponctuels sont indiqu\xE9s sur le planning de cet espace, avec un badge Modifi\xE9."],
+            ["La pr\xE9sence est-elle obligatoire ?", "Oui. La formation demande un engagement \xE0 temps plein et la pr\xE9sence est suivie \xE0 chaque s\xE9ance. En cas d'emp\xEAchement s\xE9rieux, pr\xE9venez l'\xE9quipe \xE0 l'avance pour que l'absence soit justifi\xE9e."],
+            ["Comment se passe la certification ?", "La formation pr\xE9pare \xE0 l'examen AWS Certified Cloud Practitioner, pass\xE9 en fin de parcours. Les r\xE9visions et des examens blancs sont pr\xE9vus dans le bloc Pr\xE9paration \xE0 la certification."],
+            ["Le bon d'examen est-il pris en charge ?", "Oui, le programme prend en charge le bon d'examen (voucher) pour la certification AWS Certified Cloud Practitioner pour les apprenants assidus."],
+            ["Quel mat\xE9riel faut-il ?", "Un ordinateur portable et une connexion internet pour les s\xE9ances en ligne. Si vous rencontrez une difficult\xE9 de mat\xE9riel ou de connexion, parlez-en \xE0 l'\xE9quipe : des solutions peuvent \xEAtre trouv\xE9es."],
+            ["Que faire en cas de coupure pendant une s\xE9ance en ligne ?", "Reconnectez-vous avec le m\xEAme lien d\xE8s le retour du r\xE9seau : la s\xE9ance continue. Si la coupure est longue, pr\xE9venez l'\xE9quipe sur le groupe WhatsApp et consultez les ressources de la s\xE9ance dans cet espace."]
+          ];
+          let i = 0;
+          for (const [q, a2] of faqs) {
+            await sql2`INSERT INTO "aws_space_faq" ("question", "answer", "sort_order") VALUES (${q}, ${a2}, ${++i})`;
+          }
+        }
+      }).then(async () => {
         const rows = await sql2`SELECT count(*)::int AS n FROM "aws_space_users"`;
         if (rows[0]?.n === 0 && process.env.ADMIN_PASSWORD) {
           const hash2 = await bcryptjs_default.hash(process.env.ADMIN_PASSWORD, 10);
@@ -68059,6 +68136,200 @@ function registerAwsSpaceRoutes(app2) {
       SET "is_active" = NOT "is_active" WHERE "id" = ${String(req.params.id)} RETURNING *`;
     if (!rows[0]) return res.status(404).json({ error: "Compte introuvable" });
     res.json({ user: rowToUser(rows[0], true) });
+  });
+  app2.get("/api/aws-espace/modules", requireSpace(), async (_req, res) => {
+    const rows = await sql2`SELECT * FROM "aws_space_modules" ORDER BY "sort_order" ASC`;
+    res.json({ modules: rows });
+  });
+  app2.post("/api/aws-espace/admin/modules/:key", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    try {
+      const key = String(req.params.key);
+      const b2 = req.body || {};
+      const progress = Math.max(0, Math.min(100, Number(b2.progress) || 0));
+      const rows = await sql2`UPDATE "aws_space_modules" SET
+        "objectives" = ${b2.objectives ? String(b2.objectives) : null},
+        "summary" = ${b2.summary ? String(b2.summary) : null},
+        "notes_fr" = ${b2.notesFr ? String(b2.notesFr) : null},
+        "official_links" = ${b2.officialLinks ? String(b2.officialLinks) : null},
+        "progress" = ${progress},
+        "updated_at" = now()
+        WHERE "module_key" = ${key} RETURNING *`;
+      if (!rows[0]) return res.status(404).json({ error: "Module introuvable" });
+      res.json({ module: rows[0] });
+    } catch (e) {
+      console.error("aws-espace module update:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.get("/api/aws-espace/files", requireSpace(), async (req, res) => {
+    const rows = await sql2`SELECT "id", "module_key", "week_number", "title", "category",
+      "file_name", ("file_data" IS NOT NULL) AS "has_file", "link_url", "uploaded_by", "created_at"
+      FROM "aws_space_files" ORDER BY "created_at" DESC`;
+    res.json({ files: rows });
+  });
+  app2.get("/api/aws-espace/files/:id/download", requireSpace(), async (req, res) => {
+    const rows = await sql2`SELECT "file_name", "file_data" FROM "aws_space_files" WHERE "id" = ${String(req.params.id)}`;
+    const f = rows[0];
+    if (!f?.file_data) return res.status(404).json({ error: "Fichier introuvable" });
+    const m2 = /^data:([^;]+);base64,(.+)$/.exec(f.file_data);
+    if (!m2) return res.status(500).json({ error: "Format de fichier invalide" });
+    res.setHeader("Content-Type", m2[1]);
+    res.setHeader("Content-Disposition", `attachment; filename="${String(f.file_name || "fichier").replace(/"/g, "")}"`);
+    res.send(Buffer.from(m2[2], "base64"));
+  });
+  app2.post("/api/aws-espace/admin/files", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    try {
+      const b2 = req.body || {};
+      const title = String(b2.title || "").trim();
+      const category = ["support", "fiche", "exercice", "enregistrement", "autre"].includes(b2.category) ? b2.category : "support";
+      const linkUrl = b2.linkUrl ? String(b2.linkUrl).trim() : null;
+      const fileData = b2.fileData ? String(b2.fileData) : null;
+      const fileName = b2.fileName ? String(b2.fileName) : null;
+      if (!title) return res.status(400).json({ error: "Titre requis" });
+      if (!linkUrl && !fileData) return res.status(400).json({ error: "Fichier ou lien requis" });
+      if (fileData && fileData.length > 36e5) {
+        return res.status(413).json({ error: "Fichier trop lourd (2,5 Mo maximum). Pour les gros fichiers, utilisez un lien." });
+      }
+      if (fileData && !/^data:[\w.+-]+\/[\w.+-]+;base64,/.test(fileData)) {
+        return res.status(400).json({ error: "Format de fichier invalide" });
+      }
+      const rows = await sql2`INSERT INTO "aws_space_files"
+        ("module_key", "week_number", "title", "category", "file_name", "file_data", "link_url", "uploaded_by")
+        VALUES (${b2.moduleKey ? String(b2.moduleKey) : null}, ${b2.weekNumber ? Number(b2.weekNumber) : null},
+          ${title}, ${category}, ${fileName}, ${fileData}, ${linkUrl}, ${req.spaceUser.n})
+        RETURNING "id"`;
+      res.status(201).json({ id: rows[0].id });
+    } catch (e) {
+      console.error("aws-espace admin files:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.delete("/api/aws-espace/admin/files/:id", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    await sql2`DELETE FROM "aws_space_files" WHERE "id" = ${String(req.params.id)}`;
+    res.json({ success: true });
+  });
+  app2.get("/api/aws-espace/questions", requireSpace(), async (req, res) => {
+    const me = req.spaceUser;
+    const team = CONTENT_ROLES.includes(me.r);
+    const questions = team ? await sql2`SELECT * FROM "aws_space_questions" ORDER BY "created_at" DESC LIMIT 200` : await sql2`SELECT * FROM "aws_space_questions" WHERE "hidden" = false ORDER BY "created_at" DESC LIMIT 200`;
+    const answers = await sql2`SELECT * FROM "aws_space_answers" ORDER BY "created_at" ASC`;
+    const byQ = /* @__PURE__ */ new Map();
+    for (const a2 of answers) {
+      if (!byQ.has(a2.question_id)) byQ.set(a2.question_id, []);
+      byQ.get(a2.question_id).push(a2);
+    }
+    const result = questions.map((q) => ({
+      id: q.id,
+      moduleKey: q.module_key,
+      question: q.question,
+      status: q.status,
+      pinnedFaq: q.pinned_faq,
+      hidden: q.hidden,
+      createdAt: q.created_at,
+      anonymous: q.anonymous,
+      mine: q.author_id === me.u,
+      // L'anonymat est respecté pour les apprenants ; l'équipe voit l'auteur.
+      author: q.anonymous && !team && q.author_id !== me.u ? "Anonyme" : q.author_display,
+      answers: (byQ.get(q.id) || []).map((a2) => ({
+        id: a2.id,
+        author: a2.author_display,
+        role: a2.author_role,
+        body: a2.body,
+        createdAt: a2.created_at
+      }))
+    }));
+    const pending = result.filter((q) => q.status === "en_attente" && !q.hidden).length;
+    res.json({ questions: result, pendingCount: pending, isTeam: team });
+  });
+  app2.post("/api/aws-espace/questions", requireSpace(), async (req, res) => {
+    try {
+      const me = req.spaceUser;
+      const question = String(req.body?.question || "").trim();
+      const moduleKey = req.body?.moduleKey ? String(req.body.moduleKey) : null;
+      const anonymous = Boolean(req.body?.anonymous);
+      if (question.length < 5) return res.status(400).json({ error: "\xC9crivez votre question (5 caract\xE8res minimum)" });
+      if (question.length > 2e3) return res.status(400).json({ error: "Question trop longue (2000 caract\xE8res maximum)" });
+      const rows = await sql2`INSERT INTO "aws_space_questions"
+        ("module_key", "author_id", "author_display", "anonymous", "question")
+        VALUES (${moduleKey}, ${me.u}, ${me.n}, ${anonymous}, ${question}) RETURNING "id"`;
+      sendNotificationEmail(
+        "Nouvelle question AWS re/Start",
+        `Une nouvelle question a \xE9t\xE9 pos\xE9e dans l'espace apprenants${moduleKey ? ` (module : ${moduleKey})` : ""} :
+
+"${question}"
+
+Par : ${me.n}${anonymous ? " (publi\xE9e anonymement pour les apprenants)" : ""}
+
+R\xE9pondre : https://sayctchad.org/aws-restart/espace/questions`
+      ).catch(() => {
+      });
+      res.status(201).json({ id: rows[0].id });
+    } catch (e) {
+      console.error("aws-espace questions:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.post("/api/aws-espace/admin/questions/:id/answer", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    try {
+      const body = String(req.body?.body || "").trim();
+      if (!body) return res.status(400).json({ error: "R\xE9ponse vide" });
+      const qid = String(req.params.id);
+      await sql2`INSERT INTO "aws_space_answers" ("question_id", "author_display", "author_role", "body")
+        VALUES (${qid}, ${req.spaceUser.n}, ${req.spaceUser.r}, ${body})`;
+      await sql2`UPDATE "aws_space_questions" SET "status" = 'repondue' WHERE "id" = ${qid} AND "status" = 'en_attente'`;
+      res.status(201).json({ success: true });
+    } catch (e) {
+      console.error("aws-espace answer:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.post("/api/aws-espace/admin/questions/:id/moderate", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    const qid = String(req.params.id);
+    const b2 = req.body || {};
+    const status = ["en_attente", "repondue", "resolue"].includes(b2.status) ? b2.status : null;
+    if (status !== null) await sql2`UPDATE "aws_space_questions" SET "status" = ${status} WHERE "id" = ${qid}`;
+    if (typeof b2.pinnedFaq === "boolean") await sql2`UPDATE "aws_space_questions" SET "pinned_faq" = ${b2.pinnedFaq} WHERE "id" = ${qid}`;
+    if (typeof b2.hidden === "boolean") await sql2`UPDATE "aws_space_questions" SET "hidden" = ${b2.hidden} WHERE "id" = ${qid}`;
+    res.json({ success: true });
+  });
+  app2.get("/api/aws-espace/faq", async (req, res) => {
+    try {
+      await ensureTables();
+      const faq = await sql2`SELECT * FROM "aws_space_faq" ORDER BY "sort_order" ASC, "created_at" ASC`;
+      const payload = verifyToken(tokenFrom(req));
+      let pinned = [];
+      if (payload) {
+        const rows = await sql2`SELECT q.*, (
+            SELECT a."body" FROM "aws_space_answers" a WHERE a."question_id" = q."id" ORDER BY a."created_at" DESC LIMIT 1
+          ) AS "last_answer"
+          FROM "aws_space_questions" q
+          WHERE q."pinned_faq" = true AND q."hidden" = false ORDER BY q."created_at" DESC`;
+        pinned = rows.map((q) => ({ id: q.id, question: q.question, answer: q.last_answer }));
+      }
+      res.json({ faq, pinned });
+    } catch (e) {
+      console.error("aws-espace faq:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.post("/api/aws-espace/admin/faq", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    const b2 = req.body || {};
+    const question = String(b2.question || "").trim();
+    const answer = String(b2.answer || "").trim();
+    if (!question || !answer) return res.status(400).json({ error: "Question et r\xE9ponse requises" });
+    if (b2.id) {
+      const rows2 = await sql2`UPDATE "aws_space_faq" SET "question" = ${question}, "answer" = ${answer}
+        WHERE "id" = ${String(b2.id)} RETURNING *`;
+      if (!rows2[0]) return res.status(404).json({ error: "Entr\xE9e introuvable" });
+      return res.json({ entry: rows2[0] });
+    }
+    const rows = await sql2`INSERT INTO "aws_space_faq" ("question", "answer", "sort_order")
+      VALUES (${question}, ${answer}, (SELECT COALESCE(MAX("sort_order"), 0) + 1 FROM "aws_space_faq")) RETURNING *`;
+    res.status(201).json({ entry: rows[0] });
+  });
+  app2.delete("/api/aws-espace/admin/faq/:id", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    await sql2`DELETE FROM "aws_space_faq" WHERE "id" = ${String(req.params.id)}`;
+    res.json({ success: true });
   });
   app2.get("/api/aws-espace/admin/users/credentials.csv", requireSpace("admin"), async (_req, res) => {
     const rows = await sql2`SELECT "full_name", "email", "initial_password", "role" FROM "aws_space_users"
