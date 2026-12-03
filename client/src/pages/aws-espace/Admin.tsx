@@ -109,6 +109,233 @@ function SessionForm({ initial, onSaved }: { initial?: Partial<SpaceSession>; on
     );
 }
 
+const ATT_OPTIONS = [
+    { v: "present", short: "P", label: "Présent", color: "#00A884" },
+    { v: "retard", short: "R", label: "Retard", color: "#F7941D" },
+    { v: "absent_justifie", short: "AJ", label: "Absent justifié", color: "#2B52A3" },
+    { v: "absent", short: "A", label: "Absent", color: "#C62828" },
+];
+
+function PresencesTab({ sessions, isAdmin }: { sessions: SpaceSession[]; isAdmin: boolean }) {
+    const { toast } = useToast();
+    const [sessionId, setSessionId] = useState("");
+    const [learners, setLearners] = useState<{ userId: string; fullName: string; status: string | null }[]>([]);
+    const [stats, setStats] = useState<{ userId: string; fullName: string; present: number; absent: number; justifie: number; retard: number; rate: number | null; alert: boolean }[]>([]);
+    const [globalRate, setGlobalRate] = useState<number | null>(null);
+
+    const past = sessions.filter((s) => s.status !== "ferie" && s.status !== "annule");
+
+    const loadSession = (id: string) => {
+        setSessionId(id);
+        if (!id) { setLearners([]); return; }
+        spaceFetch<{ learners: typeof learners }>(`/api/aws-espace/admin/attendance?sessionId=${encodeURIComponent(id)}`)
+            .then((r) => setLearners(r.learners)).catch(() => {});
+    };
+    const loadStats = () => {
+        spaceFetch<{ stats: typeof stats; globalRate: number | null }>("/api/aws-espace/admin/attendance/stats")
+            .then((r) => { setStats(r.stats); setGlobalRate(r.globalRate); }).catch(() => {});
+    };
+    useEffect(loadStats, []);
+
+    const mark = async (userId: string, status: string) => {
+        const current = learners.find((l) => l.userId === userId)?.status;
+        const next = current === status ? "" : status;
+        try {
+            await spaceFetch("/api/aws-espace/admin/attendance", {
+                method: "POST", body: JSON.stringify({ sessionId, userId, status: next }),
+            });
+            setLearners((p) => p.map((l) => (l.userId === userId ? { ...l, status: next || null } : l)));
+            loadStats();
+        } catch (e) {
+            toast({ title: "Erreur", description: (e as Error).message, variant: "destructive" });
+        }
+    };
+
+    return (
+        <div className="space-y-5">
+            <Card>
+                <CardHeader className="pb-3">
+                    <CardTitle className="text-lg">Saisie des présences</CardTitle>
+                    <CardDescription>Choisissez la séance, puis touchez P (présent), R (retard), AJ (absent justifié) ou A (absent) pour chaque apprenant. Touchez à nouveau pour effacer.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <select className="flex h-11 w-full rounded-md border border-border bg-white px-3 text-sm"
+                        value={sessionId} onChange={(e) => loadSession(e.target.value)}>
+                        <option value="">Choisir une séance...</option>
+                        {past.map((s) => (
+                            <option key={s.id} value={s.id}>{formatDateFr(s.sessionDate)} : {s.theme}</option>
+                        ))}
+                    </select>
+                    {sessionId && (
+                        <div className="space-y-1.5">
+                            {learners.map((l) => (
+                                <div key={l.userId} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                                    <p className="text-sm font-medium min-w-0 truncate">{l.fullName}</p>
+                                    <div className="flex gap-1 shrink-0">
+                                        {ATT_OPTIONS.map((o) => {
+                                            const sel = l.status === o.v;
+                                            return (
+                                                <button key={o.v} type="button" title={o.label} onClick={() => mark(l.userId, o.v)}
+                                                    className="w-9 h-9 rounded-md border-2 text-xs font-bold transition-colors"
+                                                    style={sel
+                                                        ? { backgroundColor: o.color, borderColor: o.color, color: "white" }
+                                                        : { borderColor: "#D4DEF0", color: "#555", backgroundColor: "white" }}>
+                                                    {o.short}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <CardTitle className="text-lg">Taux de présence</CardTitle>
+                            <CardDescription>
+                                Global : <b>{globalRate === null ? "aucune saisie" : `${globalRate}%`}</b> (présents et retards sur séances saisies).
+                                Alerte dès 3 absences non justifiées.
+                            </CardDescription>
+                        </div>
+                        {isAdmin && (
+                            <a href={`/api/aws-espace/admin/attendance.csv?token=${encodeURIComponent(getToken() || "")}`} download>
+                                <Button variant="outline" size="sm"><Download className="w-4 h-4 mr-1.5" /> Export CSV</Button>
+                            </a>
+                        )}
+                    </div>
+                </CardHeader>
+                <CardContent>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b">
+                                    <th className="py-2 pr-3">Apprenant</th>
+                                    <th className="py-2 pr-2 text-center">P</th>
+                                    <th className="py-2 pr-2 text-center">R</th>
+                                    <th className="py-2 pr-2 text-center">AJ</th>
+                                    <th className="py-2 pr-2 text-center">A</th>
+                                    <th className="py-2 pr-2 text-center">Taux</th>
+                                    <th className="py-2"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {stats.map((s) => (
+                                    <tr key={s.userId} className="border-b last:border-0">
+                                        <td className="py-2 pr-3 font-medium whitespace-nowrap">{s.fullName}</td>
+                                        <td className="py-2 pr-2 text-center">{s.present}</td>
+                                        <td className="py-2 pr-2 text-center">{s.retard}</td>
+                                        <td className="py-2 pr-2 text-center">{s.justifie}</td>
+                                        <td className="py-2 pr-2 text-center">{s.absent}</td>
+                                        <td className="py-2 pr-2 text-center font-semibold">{s.rate === null ? "" : `${s.rate}%`}</td>
+                                        <td className="py-2">
+                                            {s.alert && <Badge variant="outline" className="border-red-500 text-red-700 text-[10px]">⚠ 3+ absences</Badge>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+function QuestionnairesTab({ isAdmin }: { isAdmin: boolean }) {
+    const { toast } = useToast();
+    const [data, setData] = useState<{
+        phase: string;
+        totalLearners: number;
+        debut: { count: number; confiance: number | null; connaissance: number | null };
+        fin: { count: number; confiance: number | null; connaissance: number | null };
+        targets: { confiance: number; connaissance: number };
+    } | null>(null);
+
+    const refresh = () => {
+        spaceFetch<NonNullable<typeof data>>("/api/aws-espace/admin/survey/results").then(setData).catch(() => {});
+    };
+    useEffect(refresh, []);
+
+    const setPhase = async (phase: string) => {
+        try {
+            await spaceFetch("/api/aws-espace/admin/survey/phase", { method: "POST", body: JSON.stringify({ phase }) });
+            toast({ title: phase === "ferme" ? "Questionnaire fermé" : `Questionnaire ${phase === "debut" ? "de début" : "de fin"} ouvert` });
+            refresh();
+        } catch (e) {
+            toast({ title: "Erreur", description: (e as Error).message, variant: "destructive" });
+        }
+    };
+
+    const indicateur = (label: string, value: number | null, target: number) => (
+        <div className="rounded-lg border p-3 text-center">
+            <p className="text-2xl font-bold" style={{ color: value !== null && value >= target ? "#00A884" : value !== null ? "#C62828" : undefined }}>
+                {value === null ? "..." : `${value}%`}
+            </p>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground leading-tight">{label}</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">cible {target}%</p>
+        </div>
+    );
+
+    const ecart = (a: number | null, b: number | null) =>
+        a === null || b === null ? "en attente des deux phases" : `${b - a >= 0 ? "+" : ""}${b - a} points`;
+
+    return (
+        <div className="space-y-5">
+            {isAdmin && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-lg">Phase active : {data?.phase === "fin" ? "questionnaire de fin" : data?.phase === "ferme" ? "fermé" : "questionnaire de début"}</CardTitle>
+                        <CardDescription>Les apprenants voient le questionnaire ouvert sur leur accueil. Ouvrez celui de fin pendant la dernière semaine.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex gap-2 flex-wrap">
+                        <Button size="sm" variant={data?.phase === "debut" ? "default" : "outline"} onClick={() => setPhase("debut")}>Ouvrir le début</Button>
+                        <Button size="sm" variant={data?.phase === "fin" ? "default" : "outline"} onClick={() => setPhase("fin")}>Ouvrir la fin</Button>
+                        <Button size="sm" variant={data?.phase === "ferme" ? "default" : "outline"} onClick={() => setPhase("ferme")}>Fermer</Button>
+                    </CardContent>
+                </Card>
+            )}
+
+            {(["debut", "fin"] as const).map((ph) => {
+                const d = data?.[ph];
+                return (
+                    <Card key={ph}>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-lg">Questionnaire {ph === "debut" ? "de début" : "de fin"}</CardTitle>
+                            <CardDescription>{d ? `${d.count} réponse(s) sur ${data?.totalLearners || 0} apprenants` : "Chargement..."}</CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-2 gap-3">
+                            {indicateur("Confiance (aff. 2, 4, 5)", d?.confiance ?? null, data?.targets.confiance || 75)}
+                            {indicateur("Connaissance (aff. 6, 7, 8)", d?.connaissance ?? null, data?.targets.connaissance || 80)}
+                        </CardContent>
+                    </Card>
+                );
+            })}
+
+            <Card>
+                <CardContent className="pt-5 pb-5 flex items-center justify-between gap-3 flex-wrap">
+                    <div className="text-sm">
+                        <p className="font-semibold">Évolution début vers fin</p>
+                        <p className="text-muted-foreground">
+                            Confiance : {ecart(data?.debut.confiance ?? null, data?.fin.confiance ?? null)} ·
+                            Connaissance : {ecart(data?.debut.connaissance ?? null, data?.fin.connaissance ?? null)}
+                        </p>
+                    </div>
+                    {isAdmin && (
+                        <a href={`/api/aws-espace/admin/survey.csv?token=${encodeURIComponent(getToken() || "")}`} download>
+                            <Button variant="outline" size="sm"><Download className="w-4 h-4 mr-1.5" /> Export CSV (rapport Ambassade)</Button>
+                        </a>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
 export default function AwsEspaceAdmin() {
     const { user, setUser, checked } = useSpaceAuth();
     const { toast } = useToast();
@@ -222,7 +449,17 @@ export default function AwsEspaceAdmin() {
                         {canManageUsers(user) && <TabsTrigger value="apprenants">Apprenants</TabsTrigger>}
                         <TabsTrigger value="planning">Planning</TabsTrigger>
                         <TabsTrigger value="annonces">Annonces</TabsTrigger>
+                        <TabsTrigger value="presences">Présences</TabsTrigger>
+                        <TabsTrigger value="questionnaires">Questionnaires</TabsTrigger>
                     </TabsList>
+
+                    <TabsContent value="presences">
+                        <PresencesTab sessions={sessions} isAdmin={canManageUsers(user)} />
+                    </TabsContent>
+
+                    <TabsContent value="questionnaires">
+                        <QuestionnairesTab isAdmin={canManageUsers(user)} />
+                    </TabsContent>
 
                     {canManageUsers(user) && (
                         <TabsContent value="apprenants" className="space-y-5">

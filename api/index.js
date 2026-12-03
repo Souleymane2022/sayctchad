@@ -67833,6 +67833,24 @@ function registerAwsSpaceRoutes(app2) {
           "answer" text NOT NULL,
           "sort_order" integer NOT NULL DEFAULT 0,
           "created_at" timestamptz DEFAULT now()
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_attendance" (
+          "session_id" varchar NOT NULL,
+          "user_id" varchar NOT NULL,
+          "status" text NOT NULL,
+          "note" text,
+          "marked_by" text,
+          "updated_at" timestamptz DEFAULT now(),
+          PRIMARY KEY ("session_id", "user_id")
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_survey_responses" (
+          "user_id" varchar NOT NULL,
+          "phase" text NOT NULL,
+          "answers" text NOT NULL,
+          "open_text" text,
+          "created_at" timestamptz DEFAULT now(),
+          PRIMARY KEY ("user_id", "phase")
+        )`).then(() => sql2`CREATE TABLE IF NOT EXISTS "aws_space_settings" (
+          "key" text PRIMARY KEY,
+          "value" text NOT NULL
         )`).then(async () => {
         const m2 = await sql2`SELECT count(*)::int AS n FROM "aws_space_modules"`;
         if (m2[0]?.n < 5) {
@@ -68330,6 +68348,204 @@ R\xE9pondre : https://sayctchad.org/aws-restart/espace/questions`
   app2.delete("/api/aws-espace/admin/faq/:id", requireSpace(...CONTENT_ROLES), async (req, res) => {
     await sql2`DELETE FROM "aws_space_faq" WHERE "id" = ${String(req.params.id)}`;
     res.json({ success: true });
+  });
+  const ATT_STATUSES = ["present", "absent", "absent_justifie", "retard"];
+  app2.get("/api/aws-espace/admin/attendance", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    const sessionId = String(req.query.sessionId || "");
+    if (!sessionId) return res.status(400).json({ error: "sessionId requis" });
+    const learners = await sql2`SELECT "id", "full_name" FROM "aws_space_users"
+      WHERE "role" = 'apprenant' AND "is_active" = true AND "email" NOT LIKE '%@exemple.td'
+      ORDER BY "full_name" ASC`;
+    const marks = await sql2`SELECT * FROM "aws_space_attendance" WHERE "session_id" = ${sessionId}`;
+    const byUser = new Map(marks.map((m2) => [m2.user_id, m2]));
+    res.json({
+      learners: learners.map((l) => ({
+        userId: l.id,
+        fullName: l.full_name,
+        status: byUser.get(l.id)?.status || null,
+        note: byUser.get(l.id)?.note || null
+      }))
+    });
+  });
+  app2.post("/api/aws-espace/admin/attendance", requireSpace(...CONTENT_ROLES), async (req, res) => {
+    try {
+      const sessionId = String(req.body?.sessionId || "");
+      const userId = String(req.body?.userId || "");
+      const status = String(req.body?.status || "");
+      const note = req.body?.note ? String(req.body.note) : null;
+      if (!sessionId || !userId) return res.status(400).json({ error: "sessionId et userId requis" });
+      if (status === "") {
+        await sql2`DELETE FROM "aws_space_attendance" WHERE "session_id" = ${sessionId} AND "user_id" = ${userId}`;
+        return res.json({ success: true });
+      }
+      if (!ATT_STATUSES.includes(status)) return res.status(400).json({ error: "Statut invalide" });
+      await sql2`INSERT INTO "aws_space_attendance" ("session_id", "user_id", "status", "note", "marked_by")
+        VALUES (${sessionId}, ${userId}, ${status}, ${note}, ${req.spaceUser.n})
+        ON CONFLICT ("session_id", "user_id") DO UPDATE
+        SET "status" = ${status}, "note" = ${note}, "marked_by" = ${req.spaceUser.n}, "updated_at" = now()`;
+      res.json({ success: true });
+    } catch (e) {
+      console.error("aws-espace attendance:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.get("/api/aws-espace/admin/attendance/stats", requireSpace(...CONTENT_ROLES), async (_req, res) => {
+    const learners = await sql2`SELECT "id", "full_name" FROM "aws_space_users"
+      WHERE "role" = 'apprenant' AND "is_active" = true AND "email" NOT LIKE '%@exemple.td'
+      ORDER BY "full_name" ASC`;
+    const marks = await sql2`SELECT "user_id", "status" FROM "aws_space_attendance"`;
+    const agg = /* @__PURE__ */ new Map();
+    for (const m2 of marks) {
+      if (!agg.has(m2.user_id)) agg.set(m2.user_id, { present: 0, absent: 0, absent_justifie: 0, retard: 0 });
+      agg.get(m2.user_id)[m2.status] = (agg.get(m2.user_id)[m2.status] || 0) + 1;
+    }
+    let totalMarked = 0, totalPresent = 0;
+    const stats = learners.map((l) => {
+      const a2 = agg.get(l.id) || { present: 0, absent: 0, absent_justifie: 0, retard: 0 };
+      const total = a2.present + a2.absent + a2.absent_justifie + a2.retard;
+      const presentLike = a2.present + a2.retard;
+      totalMarked += total;
+      totalPresent += presentLike;
+      return {
+        userId: l.id,
+        fullName: l.full_name,
+        present: a2.present,
+        absent: a2.absent,
+        justifie: a2.absent_justifie,
+        retard: a2.retard,
+        rate: total > 0 ? Math.round(presentLike / total * 100) : null,
+        alert: a2.absent >= 3
+      };
+    });
+    res.json({ stats, globalRate: totalMarked > 0 ? Math.round(totalPresent / totalMarked * 100) : null });
+  });
+  app2.get("/api/aws-espace/admin/attendance.csv", requireSpace(...USER_ROLES), async (_req, res) => {
+    const sessions = await sql2`SELECT "id", "session_date", "theme" FROM "aws_space_sessions"
+      WHERE "status" NOT IN ('ferie', 'annule') ORDER BY "session_date" ASC`;
+    const learners = await sql2`SELECT "id", "full_name" FROM "aws_space_users"
+      WHERE "role" = 'apprenant' AND "is_active" = true AND "email" NOT LIKE '%@exemple.td'
+      ORDER BY "full_name" ASC`;
+    const marks = await sql2`SELECT * FROM "aws_space_attendance"`;
+    const key = (s, u) => `${s}|${u}`;
+    const byKey = new Map(marks.map((m2) => [key(m2.session_id, m2.user_id), m2.status]));
+    const SHORT = { present: "P", absent: "A", absent_justifie: "AJ", retard: "R" };
+    const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const header = ["Apprenant", ...sessions.map((s) => `${s.session_date}`), "Pr\xE9sences", "Absences", "Abs. justifi\xE9es", "Retards", "Taux"];
+    const lines = learners.map((l) => {
+      const cells = sessions.map((s) => SHORT[byKey.get(key(s.id, l.id))] || "");
+      const counts = { P: 0, A: 0, AJ: 0, R: 0 };
+      for (const c of cells) if (c) counts[c]++;
+      const total = counts.P + counts.A + counts.AJ + counts.R;
+      const rate = total > 0 ? Math.round((counts.P + counts.R) / total * 100) + "%" : "";
+      return [l.full_name, ...cells, counts.P, counts.A, counts.AJ, counts.R, rate].map(esc).join(";");
+    });
+    const csv = [header.map(esc).join(";"), ...lines].join("\r\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", "attachment; filename=presences-aws-restart.csv");
+    res.send("\uFEFF" + csv);
+  });
+  async function surveyPhase() {
+    const rows = await sql2`SELECT "value" FROM "aws_space_settings" WHERE "key" = 'survey_phase'`;
+    return rows[0]?.value || "debut";
+  }
+  app2.get("/api/aws-espace/survey/status", requireSpace(), async (req, res) => {
+    const phase = await surveyPhase();
+    const rows = await sql2`SELECT "phase" FROM "aws_space_survey_responses" WHERE "user_id" = ${req.spaceUser.u}`;
+    const done = rows.map((r) => r.phase);
+    res.json({ phase, doneDebut: done.includes("debut"), doneFin: done.includes("fin") });
+  });
+  app2.post("/api/aws-espace/survey", requireSpace(), async (req, res) => {
+    try {
+      const phase = await surveyPhase();
+      if (phase !== "debut" && phase !== "fin") return res.status(400).json({ error: "Le questionnaire est ferm\xE9 pour le moment" });
+      const answers = Array.isArray(req.body?.answers) ? req.body.answers.map(Number) : [];
+      if (answers.length !== 8 || answers.some((n) => !Number.isInteger(n) || n < 1 || n > 5)) {
+        return res.status(400).json({ error: "R\xE9pondez aux 8 affirmations (notes de 1 \xE0 5)" });
+      }
+      const openText = req.body?.openText ? String(req.body.openText).slice(0, 3e3) : null;
+      try {
+        await sql2`INSERT INTO "aws_space_survey_responses" ("user_id", "phase", "answers", "open_text")
+          VALUES (${req.spaceUser.u}, ${phase}, ${JSON.stringify(answers)}, ${openText})`;
+      } catch (err) {
+        if (err?.code === "23505") return res.status(409).json({ error: "Vous avez d\xE9j\xE0 r\xE9pondu \xE0 ce questionnaire" });
+        throw err;
+      }
+      res.status(201).json({ success: true });
+    } catch (e) {
+      console.error("aws-espace survey:", e);
+      res.status(500).json({ error: "Erreur du serveur" });
+    }
+  });
+  app2.post("/api/aws-espace/admin/survey/phase", requireSpace(...USER_ROLES), async (req, res) => {
+    const phase = String(req.body?.phase || "");
+    if (!["debut", "fin", "ferme"].includes(phase)) return res.status(400).json({ error: "Phase invalide" });
+    await sql2`INSERT INTO "aws_space_settings" ("key", "value") VALUES ('survey_phase', ${phase})
+      ON CONFLICT ("key") DO UPDATE SET "value" = ${phase}`;
+    res.json({ success: true, phase });
+  });
+  function surveyIndicators(rows) {
+    const parse = (r) => JSON.parse(r.answers);
+    const n = rows.length;
+    if (n === 0) return { count: 0, confiance: null, connaissance: null };
+    let conf = 0, conn = 0;
+    for (const r of rows) {
+      const a2 = parse(r);
+      if ((a2[1] + a2[3] + a2[4]) / 3 >= 4) conf++;
+      if ((a2[5] + a2[6] + a2[7]) / 3 >= 4) conn++;
+    }
+    return {
+      count: n,
+      confiance: Math.round(conf / n * 100),
+      connaissance: Math.round(conn / n * 100)
+    };
+  }
+  app2.get("/api/aws-espace/admin/survey/results", requireSpace(...CONTENT_ROLES), async (_req, res) => {
+    const rows = await sql2`SELECT * FROM "aws_space_survey_responses"`;
+    const debut = rows.filter((r) => r.phase === "debut");
+    const fin = rows.filter((r) => r.phase === "fin");
+    const learners = await sql2`SELECT count(*)::int AS n FROM "aws_space_users"
+      WHERE "role" = 'apprenant' AND "is_active" = true AND "email" NOT LIKE '%@exemple.td'`;
+    res.json({
+      phase: await surveyPhase(),
+      totalLearners: learners[0]?.n || 0,
+      debut: surveyIndicators(debut),
+      fin: surveyIndicators(fin),
+      targets: { confiance: 75, connaissance: 80 }
+    });
+  });
+  app2.get("/api/aws-espace/admin/survey.csv", requireSpace(...USER_ROLES), async (_req, res) => {
+    const rows = await sql2`SELECT r.*, u."full_name" FROM "aws_space_survey_responses" r
+      LEFT JOIN "aws_space_users" u ON u."id" = r."user_id"
+      ORDER BY r."phase" ASC, u."full_name" ASC`;
+    const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const header = [
+      "Apprenant",
+      "Phase",
+      "Q1 cloud",
+      "Q2 services",
+      "Q3 informatique",
+      "Q4 certification",
+      "Q5 emploi",
+      "Q6 m\xE9tiers",
+      "Q7 financement USA",
+      "Q8 programmes USA",
+      "R\xE9ponse ouverte",
+      "Date"
+    ];
+    const lines = rows.map((r) => {
+      const a2 = JSON.parse(r.answers);
+      return [
+        r.full_name,
+        r.phase === "debut" ? "D\xE9but" : "Fin",
+        ...a2,
+        r.open_text || "",
+        new Date(r.created_at).toISOString().slice(0, 10)
+      ].map(esc).join(";");
+    });
+    const csv = [header.map(esc).join(";"), ...lines].join("\r\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", "attachment; filename=questionnaires-aws-restart.csv");
+    res.send("\uFEFF" + csv);
   });
   app2.get("/api/aws-espace/admin/users/credentials.csv", requireSpace("admin"), async (_req, res) => {
     const rows = await sql2`SELECT "full_name", "email", "initial_password", "role" FROM "aws_space_users"

@@ -18,11 +18,20 @@ export default function AwsEspaceHome() {
     const [upcoming, setUpcoming] = useState<SpaceSession[]>([]);
     const [announcements, setAnnouncements] = useState<SpaceAnnouncement[]>([]);
 
+    const [surveyDue, setSurveyDue] = useState<string | null>(null);
+
     useEffect(() => {
         if (!user) return;
         spaceFetch<{ upcoming: SpaceSession[]; announcements: SpaceAnnouncement[] }>("/api/aws-espace/home")
             .then((r) => { setUpcoming(r.upcoming); setAnnouncements(r.announcements); })
             .catch(() => { /* la page publique reste utilisable */ });
+        spaceFetch<{ phase: string; doneDebut: boolean; doneFin: boolean }>("/api/aws-espace/survey/status")
+            .then((s) => {
+                if (s.phase === "debut" && !s.doneDebut) setSurveyDue("de début");
+                else if (s.phase === "fin" && !s.doneFin) setSurveyDue("de fin");
+                else setSurveyDue(null);
+            })
+            .catch(() => {});
     }, [user]);
 
     const next = upcoming[0];
@@ -53,6 +62,21 @@ export default function AwsEspaceHome() {
                     </div>
                 </CardContent>
             </Card>
+
+            {user && surveyDue && (
+                <Link href="/aws-restart/espace/questionnaire">
+                    <Card className="mb-6 border-2 cursor-pointer hover-elevate" style={{ borderColor: CCT.orange, backgroundColor: `${CCT.orange}0D` }}>
+                        <CardContent className="py-4 flex items-center justify-between gap-3 flex-wrap">
+                            <p className="text-sm font-semibold" style={{ color: CCT.night }}>
+                                📋 Le questionnaire {surveyDue} de formation vous attend (5 minutes).
+                            </p>
+                            <Button size="sm" className="font-bold" style={{ backgroundColor: CCT.orange, color: CCT.night }}>
+                                Répondre maintenant
+                            </Button>
+                        </CardContent>
+                    </Card>
+                </Link>
+            )}
 
             {!checked ? null : !user ? (
                 <LoginCard onLogin={setUser} />
