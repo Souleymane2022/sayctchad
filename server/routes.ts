@@ -17,6 +17,7 @@ import rateLimit from "express-rate-limit";
 import { pool, sql } from "./db";
 import { neon } from "@neondatabase/serverless";
 import { sendNotificationEmail, sendAutoReplyEmail, sendMassEmail, debugSmtpConnection, sendPersonalizedMemberEmails } from "./email";
+import { registerAwsSpaceRoutes } from "./awsSpace";
 
 // Migration auto-appliquée (idempotente) : colonne vidéo des candidatures AWS re/Start.
 let awsVideoColumnEnsured: Promise<void> | null = null;
@@ -172,6 +173,9 @@ export async function registerRoutes(
     return investReadyTableEnsured;
   }
   ensureInvestReadyTable().catch((e) => console.error("ensureInvestReadyTable au démarrage:", e));
+
+  // Espace apprenants AWS re/Start (Chad Cloud Talent)
+  registerAwsSpaceRoutes(app);
 
   // Au Tchad, des centaines d'utilisateurs mobiles partagent la même adresse IP
   // (NAT des opérateurs) : une limite trop basse bloque des candidats légitimes.
