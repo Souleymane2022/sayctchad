@@ -202,9 +202,10 @@ export function registerAwsSpaceRoutes(app: Express) {
           "created_at" timestamptz DEFAULT now()
         )`)
         .then(async () => {
-          // Les cinq grands blocs du parcours : créés une seule fois.
+          // Les cinq grands blocs du parcours : insérés individuellement et de façon
+          // idempotente (un amorçage interrompu se répare au démarrage suivant).
           const m = await sql`SELECT count(*)::int AS n FROM "aws_space_modules"`;
-          if (m[0]?.n === 0) {
+          if (m[0]?.n < 5) {
             const blocs = [
               ["fondamentaux", "Fondamentaux informatiques", 1, "Comprendre les bases de Linux, des réseaux, de la sécurité et des bases de données.", "Linux et ligne de commande, notions de réseaux (IP, DNS), principes de sécurité, introduction aux bases de données."],
               ["programmation", "Programmation (Python et Bash)", 2, "Écrire des scripts simples en Python et en Bash pour automatiser des tâches.", "Variables, conditions, boucles, fonctions, lecture et écriture de fichiers, scripts d'automatisation."],
