@@ -67835,7 +67835,11 @@ function registerAwsSpaceRoutes(app2) {
           "created_at" timestamptz DEFAULT now()
         )`).then(async () => {
         const m2 = await sql2`SELECT count(*)::int AS n FROM "aws_space_modules"`;
+<<<<<<< HEAD
         if (m2[0]?.n < 5) {
+=======
+        if (m2[0]?.n === 0) {
+>>>>>>> origin/main
           const blocs = [
             ["fondamentaux", "Fondamentaux informatiques", 1, "Comprendre les bases de Linux, des r\xE9seaux, de la s\xE9curit\xE9 et des bases de donn\xE9es.", "Linux et ligne de commande, notions de r\xE9seaux (IP, DNS), principes de s\xE9curit\xE9, introduction aux bases de donn\xE9es."],
             ["programmation", "Programmation (Python et Bash)", 2, "\xC9crire des scripts simples en Python et en Bash pour automatiser des t\xE2ches.", "Variables, conditions, boucles, fonctions, lecture et \xE9criture de fichiers, scripts d'automatisation."],
