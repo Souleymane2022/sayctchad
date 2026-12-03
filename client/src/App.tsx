@@ -42,6 +42,7 @@ import AwsEspaceCours from "@/pages/aws-espace/Cours";
 import AwsEspaceRessources from "@/pages/aws-espace/Ressources";
 import AwsEspaceQuestions from "@/pages/aws-espace/Questions";
 import AwsEspaceFaq from "@/pages/aws-espace/Faq";
+import AwsEspaceQuestionnaire from "@/pages/aws-espace/Questionnaire";
 
 function Router() {
   return (
@@ -60,6 +61,7 @@ function Router() {
       <Route path="/aws-restart/espace/ressources" component={AwsEspaceRessources} />
       <Route path="/aws-restart/espace/questions" component={AwsEspaceQuestions} />
       <Route path="/aws-restart/espace/faq" component={AwsEspaceFaq} />
+      <Route path="/aws-restart/espace/questionnaire" component={AwsEspaceQuestionnaire} />
       <Route path="/aws-selection" component={AwsSelection} />
       <Route path="/invest-selection" component={InvestSelection} />
       <Route path="/programmes" component={Programs} />
