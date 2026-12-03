@@ -35,6 +35,9 @@ import AwsTracking from "@/pages/AwsTracking";
 import AwsSelection from "@/pages/AwsSelection";
 import InvestSelection from "@/pages/InvestSelection";
 import InvestReadyTchad from "@/pages/InvestReadyTchad";
+import AwsEspaceHome from "@/pages/aws-espace/Home";
+import AwsEspacePlanning from "@/pages/aws-espace/Planning";
+import AwsEspaceAdmin from "@/pages/aws-espace/Admin";
 
 function Router() {
   return (
@@ -46,6 +49,9 @@ function Router() {
       <Route path="/programmes/aws-restart" component={AwsRestartProgram} />
       <Route path="/programmes/invest-ready-tchad" component={InvestReadyTchad} />
       <Route path="/aws-suivi" component={AwsTracking} />
+      <Route path="/aws-restart/espace" component={AwsEspaceHome} />
+      <Route path="/aws-restart/espace/planning" component={AwsEspacePlanning} />
+      <Route path="/aws-restart/espace/admin" component={AwsEspaceAdmin} />
       <Route path="/aws-selection" component={AwsSelection} />
       <Route path="/invest-selection" component={InvestSelection} />
       <Route path="/programmes" component={Programs} />
