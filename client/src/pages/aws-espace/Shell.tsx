@@ -143,7 +143,11 @@ export function SpaceShell({
     const nav = [
         { href: "/aws-restart/espace", label: "Accueil" },
         { href: "/aws-restart/espace/planning", label: "Planning" },
-        ...(isTeam(user) ? [{ href: "/aws-restart/espace/admin", label: "Administration" }] : []),
+        { href: "/aws-restart/espace/cours", label: "Cours" },
+        { href: "/aws-restart/espace/ressources", label: "Ressources" },
+        { href: "/aws-restart/espace/questions", label: "Questions" },
+        { href: "/aws-restart/espace/faq", label: "FAQ" },
+        ...(isTeam(user) ? [{ href: "/aws-restart/espace/admin", label: "Admin" }] : []),
     ];
 
     return (
