@@ -68500,7 +68500,9 @@ R\xE9pondre : https://sayctchad.org/aws-restart/espace/questions`
     };
   }
   app2.get("/api/aws-espace/admin/survey/results", requireSpace(...CONTENT_ROLES), async (_req, res) => {
-    const rows = await sql2`SELECT * FROM "aws_space_survey_responses"`;
+    const rows = await sql2`SELECT r.* FROM "aws_space_survey_responses" r
+      JOIN "aws_space_users" u ON u."id" = r."user_id"
+      WHERE u."role" = 'apprenant' AND u."email" NOT LIKE '%@exemple.td'`;
     const debut = rows.filter((r) => r.phase === "debut");
     const fin = rows.filter((r) => r.phase === "fin");
     const learners = await sql2`SELECT count(*)::int AS n FROM "aws_space_users"
@@ -68515,7 +68517,8 @@ R\xE9pondre : https://sayctchad.org/aws-restart/espace/questions`
   });
   app2.get("/api/aws-espace/admin/survey.csv", requireSpace(...USER_ROLES), async (_req, res) => {
     const rows = await sql2`SELECT r.*, u."full_name" FROM "aws_space_survey_responses" r
-      LEFT JOIN "aws_space_users" u ON u."id" = r."user_id"
+      JOIN "aws_space_users" u ON u."id" = r."user_id"
+      WHERE u."role" = 'apprenant' AND u."email" NOT LIKE '%@exemple.td'
       ORDER BY r."phase" ASC, u."full_name" ASC`;
     const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
     const header = [
